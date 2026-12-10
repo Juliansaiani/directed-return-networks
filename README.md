@@ -1,9 +1,11 @@
-# Directed Return Networks: Path Signatures & Daily Lead-Lag Crypto Strategy
+# Directed Return Networks
 
-This project tests whether second-order antisymmetric path signatures (Lévy areas) computed over rolling 30-day return trajectories identify cross-asset lead-lag structure across `57` liquid Binance Spot (`USDT`) pairs over 2021–2023 (`1,095` daily `00:00 UTC` observations).
+Can the signed area traced by two return paths help identify leaders and followers? I test second-order path signatures on **57 Binance USDT pairs** over **2021–2023** (`1,095` daily observations).
+
+The global leader/follower portfolio returns **+177.22% net**, with **Sharpe 1.38** and **21.85% max drawdown** at a `1 bp` fee assumption. Results, cost sensitivity, and the volatility-matched comparison are shown below.
 
 - **Sensitivity to execution friction:** Daily rebalancing generates `1.90x NAV` daily turnover (~694x annualized). Net Sharpe is **1.38** at a `1.0 bp` passive maker fee, falling to `1.13` at `2.0 bps`, `0.36` at `5.0 bps`, and `-0.91` at `10.0 bps`, so viability depends on maker execution fees.
-- **Global ranking vs. spectral clustering:** The global leader/follower portfolio delivers **+177.22% Net** (1.38 Sharpe at `1.0 bp`). An exploratory spectral-clustering extension using absolute-degree Hermitian normalization (`clustered` in [scores.csv](artifacts/scores.csv)) fell to +1.63% Net (0.16 Sharpe at `1.0 bp`); while noisier 30-day Lévy area estimates inside smaller sub-clusters are a plausible hypothesis for that drop, the published checks do not isolate the exact mechanism.
+- **Global ranking vs. spectral clustering:** Global ranking reaches `1.38` net Sharpe; the clustered variant reaches `0.16` (+1.63% net). The reason for this gap has not been isolated.
 
 ## Backtest Results & Transaction-Cost Sensitivity (`2021–2023`)
 
@@ -40,7 +42,7 @@ Because model architecture and evaluation windows were examined on this historic
 - Calendar breakdown (`1.0 bp` Net / `0.0 bps` Gross): `2021 Bull` +77.98% Net (+90.59% Gross, Sharpe 1.65); `2022 Bear` +35.24% Net (+45.39% Gross, Sharpe 1.57); `2023 Recovery` +15.17% Net (+23.18% Gross, Sharpe 0.97).
 - Circular block-bootstrap (2,000 × 30-day blocks): 95% confidence intervals on annualized Sharpe are `[0.74, 2.43]` (Gross `0.0 bps`) and `[0.47, 2.17]` (Net `1.0 bp`), quantifying sampling variability along the realized path.
 
-### Ex-Post Volatility-Matched Comparison (`2.56x` Return Scaling -> `69.93%` Vol)
+### Comparison at matched volatility (`2.56x` ex-post return scaling)
 
 The base portfolio averages 27.36% annualized volatility (`~+80.6% / -80.6%` netted long/short after overlap between the follower basket and 57-asset universe hedge, or `1.61x NAV` average gross exposure). Multiplying daily returns ex post by `2.56x` aligns volatility to the Large-Cap Crypto Index (69.93%).
 
@@ -50,20 +52,23 @@ At `1.0 bp`, `2.56x` scaling yields **+779.8%** cumulative return (+106.5% CAGR,
 
 ![Volatility-Matched Underwater Drawdowns](artifacts/leveraged_drawdowns.png)
 
-## Path Signatures & Portfolio Construction
+## Path signatures and portfolio construction
 
-1. **Antisymmetric Lévy Area Matrix (`W = 30` days):** Given standardized daily returns $z_t \in \mathbb{R}^N$, the pairwise signed area is computed in matrix form as:
-   $$A_{i,j} = \frac{1}{2} \sum_{t=1}^T \left( (z_{t-1}^i - z_0^i) \Delta z_t^j - (z_{t-1}^j - z_0^j) \Delta z_t^i \right)$$
-   $A$ is strictly skew-symmetric ($A = -A^\top$); positive row sums $\bar{A}_i = \frac{1}{N}\sum_j A_{i,j}$ rank assets by historical lead-lag asymmetry rather than asserting strict causal directionality.
-2. **Positions & Neutrality:** The top `20%` by $\bar{A}_i$ form the leader basket and the bottom `20%` form the follower basket. The sign of the leaders' day-$t$ mean return $\mathrm{sgn}(\bar{r}_{\mathrm{leader}, t})$ determines long vs. short orientation of the follower leg balanced against an equal-weighted universe hedge of active assets ($\sum_k w_k = 0$). Exact dollar neutrality does not imply $\beta = 0$.
-3. **24/7/365 Annualization:** Crypto spot markets trade continuously, so volatility and Sharpe annualize by $\sqrt{365.25}$ (`mean * 365.25 / (std * sqrt(365.25))`).
+For standardized return paths $z_t \in \mathbb{R}^N$, the 30-day signed-area matrix is
 
-## Modeling Assumptions, Data Provenance & Extensions
+$$A_{i,j}=\frac12\sum_{t=1}^T\left[(z_{t-1}^i-z_0^i)\Delta z_t^j-(z_{t-1}^j-z_0^j)\Delta z_t^i\right].$$
 
-- **Daily Close-Mark Accounting (`00:00 UTC`):** Signals computed at day-$t$ `00:00 UTC` close are valued at close-to-close transitions under passive Maker fee schedules (`1.0 bp` institutional prime-broker baseline). Modeling intraday limit-order fill rates, queue priority, and latency requires tick-level data; adding a full 1-day execution delay removes net edge under daily turnover.
-- **Spot Short-Selling & Financing Scope:** Base-portfolio (`~+80.6% / -80.6%` netted, `1.61x` gross) short legs do not deduct historical exchange margin borrow rates, recall constraints, or perpetual funding rates.
-- **Internal Reference Baskets & Panel Provenance:** The study evaluates the retrospectively selected `57`-pair Binance `USDT` spot panel tracked in [crypto_daily_panel.csv](data/crypto_daily_panel.csv) (combined SHA-256 `6c99b9b7aa...`), built from the initial `2017-08-17` to `2023-11-05` snapshot (SHA-256 `e919b8d5c3...`, `base revision e02c2fbd62b8d823bbb605b6234a88a565fafee6` recorded in [config.json](config.json)) and extended via the Binance Spot REST API (`GET /api/v3/klines`). `Large-Cap Crypto Index` (`62% BTC / 26% ETH / 12%` equally across 8 altcoins) and `Core Crypto Index` (`70% BTC / 30% ETH`) are **internal reference baskets computed on this same price panel** with January 1 annual rebalancing and daily price drift; using the same `00:00 UTC` closes keeps timestamp conventions identical across series, though it does not remove the retrospective universe-selection bias.
-- **2023 Extension & Delistings (`81` missing terminal entries):** Rows through `2023-11-05` (`2,272` days) are extended by `56` days to `2023-12-31` via Binance Spot REST API (`GET /api/v3/klines`). Delisted symbols (`TOMO` after `2023-11-20`, `PERL` after `2023-12-07`, `BUSD` after `2023-12-15`) are excluded from lookback selection and forward-filled at 0% valuation (`3` stale held marks in 2023) strictly for accounting continuity.
+$A=-A^\top$. Row means rank historical lead-lag asymmetry; they do not establish causality. The top 20% form the leader basket and the bottom 20% the follower basket. Leaders' daily mean return sets the sign of the follower position, hedged against the equal-weighted universe so weights sum to zero. Dollar neutrality does not imply zero market beta.
+
+Crypto volatility and Sharpe annualize using $\sqrt{365.25}$.
+
+## Execution assumptions and data
+
+- **Timing:** Signals use daily `00:00 UTC` closes and close-to-close accounting. The `1 bp` baseline is an assumed maker fee. Fill rates, queue priority, and latency are not modeled; a full extra day of execution delay removes the net edge.
+- **Shorting:** The base portfolio averages `1.61x` gross exposure. Borrow fees, recall constraints, and perpetual funding are omitted.
+- **Panel:** The 57 USDT pairs are selected retrospectively, introducing universe-selection bias. [config.json](config.json) records the source snapshot; [crypto_daily_panel.csv](data/crypto_daily_panel.csv) contains the prices, extended to 31 December 2023 using Binance Spot `GET /api/v3/klines`.
+- **Reference baskets:** Large-Cap Crypto Index is `62% BTC / 26% ETH / 12%` across eight altcoins; Core Crypto Index is `70% BTC / 30% ETH`. Both are internal baskets using the same closes, annual January rebalancing, and daily weight drift.
+- **Delistings:** TOMO, PERL, and BUSD are excluded from subsequent lookback selection after delisting. Forward-filled terminal prices preserve accounting continuity (`81` missing terminal entries; `3` stale held marks in 2023).
 
 ## Reproducibility
 
@@ -78,6 +83,14 @@ python -m directed_networks.research --all    # includes spectral clustered vari
 ```
 
 All tables, fee sweeps (`0–10 bps`), and regime diagnostics can be inspected interactively in [notebooks/research.ipynb](notebooks/research.ipynb).
+
+## What I implemented
+
+The rolling Lévy-area network, global leader/follower ranking, dollar-neutral follower portfolio, and spectral-clustering comparison, with fee sweeps and block-bootstrap diagnostics.
+
+## Reference
+
+Chevyrev & Kormilitzin, [A Primer on the Signature Method in Machine Learning](https://arxiv.org/abs/1603.03788), for path signatures and signed areas. The trading rules and empirical comparisons are evaluated in this repository.
 
 ## License
 
